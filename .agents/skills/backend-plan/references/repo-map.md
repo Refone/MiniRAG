@@ -42,7 +42,7 @@ graph LR
 | `backend/common/schema/doc.py` | 领域模型 | `DocItem` / `DocDetail` / `DocChunk`（tier 0，跨层共用） |
 | `backend/common/config/app_config.py` | 运行时参数 | `APP_CONFIG`（分块、召回、RRF、TTL、上传上限、`files_proxy_prefix`…） |
 | `backend/common/config/env_config.py` | 环境变量 | `ENV_CONFIG`：`log` / `mineru` / `minio` / `milvus` / `mongodb` / `dashscope` |
-| `backend/common/config/path_config.py` | 路径 | `PROJECT_ROOT`、`TMP_DIR`、`UPLOAD_TMP_DIR` |
+| `backend/common/config/env_config.py` | 环境 + 路径 | `ENV_CONFIG`、`PROJECT_ROOT`、`TMP_DIR`、`UPLOAD_TMP_DIR` |
 | `backend/common/model/registry.py` | 模型角色绑定 | `LLM` / `VLM` / `EMBEDDING` / `RERANKER` |
 | `backend/common/model/qwen3_vl_plus.py` | VLM 封装（`ChatOpenAI` 子类） | `usage_metadata` 只在 `__main__` 示例里读过（L75、L121，`__main__` 从 L48 起），**生产链路未采集**；要本地估算 token 用 `backend/common/utils/tokenizer.py:62` 的 `compute_token` |
 | `backend/common/client/milvus_client.py` | Milvus 客户端 | `MilvusDocsField`(L19)、`prepare_docs_collection`(L525)、`prepare_chunks_collection`(L613)、`query_docs_page`(L459)、`count_docs`(L485) |
@@ -69,7 +69,7 @@ graph LR
 | 新增 SSE 事件 / 实时推送 | `events/event_bus.py`（`SSEEvent`）、`events/task_manager.py`、`api/sse.py`、`service/*` 的收口写法 | 新事件常量 + 通道 `create` / `push` / `close`；**只有 api 层能碰 fastapi** |
 | 新增 / 改图节点 | `graphs/<g>/<g>_state.py`、`<g>.py`、`nodes/` | state 加 TypedDict 字段 → 节点函数（`trace_node` 装饰）→ 注册边；节点只依赖 common |
 | 用量 / 指标采集（token、耗时、调用次数） | `model/*`（T2）、`client/*`（T3）、`store/*`（T4）、`tools/check_layers.py` | 采集点在 T2/T3，写入必须在 T4：**在 T0（`schema/`）定协议，T4（`store/`）实现，由 service 构造后注入**；封装里直接 import `store` 必触发分层校验。LLM/VLM 是 LangChain 模型（可走 callback 或 `usage_metadata`），Embedding/Reranker 是 dashscope 原生对象，只能显式传 sink 参数 |
-| 新增配置项 | `config/app_config.py` 和 `env_config.py` 的分工 | 运行时参数 → `app_config`；外部服务/密钥/地址 → `env_config`；路径 → `path_config` |
+| 新增配置项 | `config/app_config.py` 和 `env_config.py` 的分工 | 运行时参数 → `app_config`；外部服务/密钥/地址与项目路径 → `env_config` |
 | 前端契约同步 | `frontend/src/lib/api/*.ts`、`frontend/src/types/` | 新端点加封装函数与类型；字段名与后端 JSON 完全一致 |
 | 上传 / 导入链路 | `api/main.py` 上传段、`service/import_service.py`、`graphs/import_graph/` | 注意 `max_upload_bytes`（10 MiB，超限 413）与 `TASK_MANAGER.fork` 的 md 子任务模型 |
 
@@ -82,7 +82,7 @@ graph LR
 - **资源代理路径**：入库存 `/api/files/<object>`，读回用 `APP_CONFIG.files_proxy_prefix` 去前缀换对象名。
 - **ID 精度**：Milvus auto_id 是 INT64，接口层 `str(id)`，入参 `int(doc_id)` 且非法值 404。
 - **分页**：`offset` + `limit`（1~100）+ `total`（`count_docs`）。
-- **配置三档**：`app_config` 运行时 / `env_config` 外部服务 / `path_config` 路径。
+- **配置两档**：`app_config` 运行时常量 / `env_config` 外部服务、密钥与项目路径。
 
 ## 5. 校验与命令
 

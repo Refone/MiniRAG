@@ -102,7 +102,7 @@ graph LR
 | `events/`    | 提供事件处理功能，如 SSE 订阅与推送     |
 | `store/`     | 提供数据存储功能                        |
 
-`config/` 内部划分：`app_config`（运行时参数）、`env_config`（环境变量与外部服务）、`path_config`（路径）。
+`config/` 内部划分：`app_config`（运行时参数）、`env_config`（环境变量、外部服务与项目路径）。
 
 外部依赖一律经**访问器**获取（`model.get_llm()`、`client.get_milvus_client()`、`store.get_document_repo()`），
 以便测试替换；具体写法与测试替身约定见 `AGENTS.md`「单例访问约定」。

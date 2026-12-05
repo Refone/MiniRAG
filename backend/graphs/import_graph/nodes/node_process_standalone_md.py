@@ -5,7 +5,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 
-from common.config.path_config import IMPORT_TMP_DIR
+from common.config.env_config import IMPORT_TMP_DIR
 from common.events.tracing import step_log, trace_node
 from common.logging import logger
 from graphs.import_graph.import_graph_state import ImportGraphState
@@ -187,7 +187,7 @@ def node_process_standalone_md(state: ImportGraphState) -> ImportGraphState:
 if __name__ == "__main__":
     from rich import print as rprint
 
-    from common.config.path_config import fixture_path, snapshot_path
+    from common.config.env_config import fixture_path, snapshot_path
     from graphs.import_graph.import_graph_state import (
         ImportGraphState,
         create_state,

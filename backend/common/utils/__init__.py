@@ -9,6 +9,6 @@
 | `markdown_image` | Markdown/HTML 图片引用的定位、下载与改写 |
 
 约束：本包内**不允许** import 项目内其他模块（路径配置在
-`common.config.path_config`）。不在这里 re-export，避免 `import common.utils`
+`common.config.env_config`）。不在这里 re-export，避免 `import common.utils`
 就加载 chunkana / tiktoken 词表。
 """

@@ -1,9 +1,8 @@
-"""环境配置：从 `.env` 读取配置（与 `path_config` 互相独立）。
+"""环境与路径配置：从 `.env` 读取外部服务配置，并提供项目路径常量。
 
-`.env` 的定位不依赖任何项目模块：`PROJECT_ROOT/.env` 优先（环境变量指定），
-否则从本文件位置向上找第一个 `.env`；找不到就跳过（容器里通常用环境变量注入）。
-路径一般不在 `.env`，统一见 `common.config.path_config`；唯一例外是
-`OUTPUT_DIR_LOG_DIR`（文件日志目录），由 `path_config` 读取以便挂载到宿主机。
+`.env` 的定位不依赖第三方模块：`PROJECT_ROOT/.env` 优先，否则从本文件位置
+向上找第一个 `.env`；找不到就跳过（容器里通常用环境变量注入）。
+路径默认由项目结构推导；`OUTPUT_DIR_LOG_DIR` 例外，可由 `.env` 覆盖文件日志目录。
 """
 
 import os
@@ -13,14 +12,107 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+__all__ = [
+    "PROJECT_ROOT",
+    "FIXTURES_DIR",
+    "IMPORT_TMP_DIR",
+    "UPLOAD_TMP_DIR",
+    "LOG_DIR",
+    "TMP_DIR",
+    "fixture_path",
+    "runtime_tmp_dir",
+    "snapshot_path",
+    "ENV_CONFIG",
+]
 
-def _find_env_file() -> Path | None:
-    """定位 .env：`PROJECT_ROOT/.env` 优先，否则向上找第一个 .env。"""
+
+# --------------------------------------------------------------------------- #
+# 项目根定位
+# --------------------------------------------------------------------------- #
+# 项目根目录的“地标”：命中任意一项即认为该目录是项目根
+_PROJECT_MARKERS = ("pyproject.toml", "uv.lock", ".env")
+
+
+def get_project_root() -> Path:
+    """定位项目根目录。
+
+    1. 环境变量 `PROJECT_ROOT` 优先（生产 / 容器 / CI 显式指定）；
+    2. 否则从本文件位置向上找含项目标记的目录；
+    3. 都没有则抛 `FileNotFoundError`。
+    """
     env_root = os.getenv("PROJECT_ROOT")
     if env_root:
-        candidate = Path(env_root) / ".env"
-        if candidate.is_file():
+        candidate = Path(env_root).resolve()
+        if candidate.is_dir():
             return candidate
+
+    directory = Path(__file__).parent.resolve()
+    while True:
+        if any((directory / marker).exists() for marker in _PROJECT_MARKERS):
+            return directory
+        parent = directory.parent
+        if parent == directory:
+            break
+        directory = parent
+
+    raise FileNotFoundError(
+        f"未找到项目根目录（需包含 {_PROJECT_MARKERS} 之一），"
+        "且未设置环境变量 PROJECT_ROOT"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 路径常量（导入时静态计算）
+# --------------------------------------------------------------------------- #
+PROJECT_ROOT = get_project_root()
+
+
+def _resolve_var_dir(env_name: str, default: Path) -> Path:
+    """运行时目录支持 .env 覆盖; 相对路径按项目根解析 (容器内即 /app)。"""
+    raw = (os.getenv(env_name) or "").strip()
+    if not raw:
+        return default
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+# 调试 / 测试样例输入（各节点 __main__ 与 pytest 共用）
+FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures"
+
+# var/ 下的运行时目录
+VAR_DIR = PROJECT_ROOT / "var"
+IMPORT_TMP_DIR = VAR_DIR / "import"
+UPLOAD_TMP_DIR = VAR_DIR / "uploads"
+LOG_DIR = _resolve_var_dir("OUTPUT_DIR_LOG_DIR", VAR_DIR / "logs")
+TMP_DIR = VAR_DIR / "tmp"
+
+
+# --------------------------------------------------------------------------- #
+# 路径函数
+# --------------------------------------------------------------------------- #
+def fixture_path(name: str) -> Path:
+    """`tests/fixtures/` 下的样例文件，避免各处硬编码目录名。"""
+    return FIXTURES_DIR / name
+
+
+def runtime_tmp_dir() -> Path:
+    """运行时临时目录（`var/tmp`），节点 `__main__` 调试产物落点。"""
+    return TMP_DIR
+
+
+def snapshot_path(name: str) -> str:
+    """节点 `__main__` 调试快照的默认落点：`var/tmp/<name>`。"""
+    return str(runtime_tmp_dir() / name)
+
+
+# --------------------------------------------------------------------------- #
+# .env 定位
+# --------------------------------------------------------------------------- #
+def _find_env_file() -> Path | None:
+    """定位 .env：`PROJECT_ROOT/.env` 优先，否则向上找第一个 .env。"""
+    candidate = PROJECT_ROOT / ".env"
+    if candidate.is_file():
+        return candidate
 
     current = Path(__file__).resolve().parent
     while True:
@@ -40,6 +132,9 @@ BASE_CONFIG = {
 }
 
 
+# --------------------------------------------------------------------------- #
+# 配置模型
+# --------------------------------------------------------------------------- #
 class LogLevel(StrEnum):
     DEBUG = "DEBUG"
     INFO = "INFO"

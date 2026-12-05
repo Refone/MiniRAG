@@ -20,8 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from common import client, store
-from common.config.env_config import ENV_CONFIG
-from common.config.path_config import IMPORT_TMP_DIR, LOG_DIR, UPLOAD_TMP_DIR
+from common.config.env_config import ENV_CONFIG, IMPORT_TMP_DIR, LOG_DIR, UPLOAD_TMP_DIR
 from common.logging import logger
 
 

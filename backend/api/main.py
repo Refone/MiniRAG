@@ -28,8 +28,7 @@ from api.sse import sse_stream
 from api.startup_checks import startup_checks
 from common.client import get_minio_client
 from common.config.app_config import APP_CONFIG
-from common.config.env_config import ENV_CONFIG
-from common.config.path_config import UPLOAD_TMP_DIR
+from common.config.env_config import ENV_CONFIG, UPLOAD_TMP_DIR
 from common.events import EVENT_BUS, TASK_MANAGER, TaskStatus
 from common.logging import logger
 from common.schema import DocDetail

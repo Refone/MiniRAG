@@ -189,7 +189,7 @@ import_graph = workflow.compile()
 if __name__ == "__main__":
     from rich import print as rprint
 
-    from common.config.path_config import fixture_path
+    from common.config.env_config import fixture_path
     from common.events import TASK_MANAGER
     from common.logging import logger
     from graphs.import_graph.import_graph_state import create_state

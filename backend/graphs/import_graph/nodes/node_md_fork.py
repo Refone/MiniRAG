@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from common.config.path_config import IMPORT_TMP_DIR
+from common.config.env_config import IMPORT_TMP_DIR
 from common.events import EVENT_BUS, TASK_MANAGER, SSEEvent
 from common.events.tracing import trace_node
 from common.logging import logger

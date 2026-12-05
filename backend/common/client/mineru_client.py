@@ -12,8 +12,7 @@ from pathlib import Path
 import requests
 
 from common.config.app_config import APP_CONFIG
-from common.config.env_config import ENV_CONFIG
-from common.config.path_config import IMPORT_TMP_DIR
+from common.config.env_config import ENV_CONFIG, IMPORT_TMP_DIR
 from common.logging import logger
 
 ProgressCallback = Callable[[str, dict], None]

@@ -1,8 +1,7 @@
 import shutil
 
 from common import client
-from common.config.env_config import ENV_CONFIG
-from common.config.path_config import IMPORT_TMP_DIR, UPLOAD_TMP_DIR
+from common.config.env_config import ENV_CONFIG, IMPORT_TMP_DIR, UPLOAD_TMP_DIR
 
 
 def clean_db():

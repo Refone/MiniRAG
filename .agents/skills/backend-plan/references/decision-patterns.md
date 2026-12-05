@@ -51,7 +51,7 @@
 | 幂等与并发 | 重复请求会不会重复计数/重复写；并发写会不会覆盖（该用 `$inc` 还是读改写） | 同名覆盖导入已有语义（`step_2_delete_old_doc`） |
 | 存量数据 | 清库 / 迁移 / 容忍，三选一并写理由 | 本仓通常可清库；`tools/reset_db.py` |
 | 删除与级联 | 删父要删哪些子、顺序、残留容许度、孤儿对象怎么清 | `/api/docs` 删除：MinIO 三制品 + 图片目录 + Milvus docs/chunks |
-| 配置归属 | 运行时参数 / 外部服务 / 路径分别放哪；是否要同步 `.env.example` | `app_config` / `env_config` / `path_config`；`tools/make_env_example.py` |
+| 配置归属 | 运行时参数 / 外部服务 / 路径分别放哪；是否要同步 `.env.example` | `app_config` / `env_config`；`tools/make_env_example.py` |
 | 安全 | 资源代理白名单与路径穿越、CORS、密钥是否入日志 | `/api/files/{object_name}` 前缀白名单 |
 | 性能与限流 | 是否打满 RPM 配额、分页上限、hot path 的额外查询 | `SlidingWindowRateLimiter` + `ENV_CONFIG.dashscope.*_rpm` |
 | 单 worker 约束 | 是否依赖 `TASK_MANAGER` / `EVENT_BUS` 的进程内状态；换存储的代价是否值得 | `uvicorn` 单 worker，启动时 WARN |

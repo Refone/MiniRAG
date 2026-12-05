@@ -94,7 +94,7 @@ def load_state(file_path: str) -> QueryGraphState:
 if __name__ == "__main__":
     from rich import print as rprint
 
-    from common.config.path_config import snapshot_path
+    from common.config.env_config import snapshot_path
 
     state = create_state(
         session_id="12345", original_query="What is the capital of France?"

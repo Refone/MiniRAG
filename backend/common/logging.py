@@ -4,8 +4,7 @@ import uuid
 
 from loguru import logger as _logger
 
-from common.config.env_config import ENV_CONFIG
-from common.config.path_config import LOG_DIR
+from common.config.env_config import ENV_CONFIG, LOG_DIR
 
 LOG_FORMAT = (
     "<yellow>{time:YYYY-MM-DD HH:mm:ss.SSS}</yellow> | "

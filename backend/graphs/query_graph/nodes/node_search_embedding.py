@@ -59,7 +59,7 @@ def node_search_embedding(state: QueryGraphState) -> QueryGraphState:
 if __name__ == "__main__":
     from rich import print as rprint
 
-    from common.config.path_config import snapshot_path
+    from common.config.env_config import snapshot_path
     from graphs.query_graph.query_graph_state import load_state, save_state
 
     prev_state = load_state(snapshot_path("query_01_intent_recognize.json"))
