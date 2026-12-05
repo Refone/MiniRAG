@@ -149,3 +149,22 @@ docker network rm milvus
 
 验证：访问 `/minirag/` 后，浏览器 Network 中资源应为 `/minirag/assets/**`，
 接口应为 `/minirag/api/**`。
+
+## 日志
+
+- **应用文件日志**：宿主机 `<repo>/var/logs/app_YYYYMMDD.log`，容器内同路径；
+  由 `.env` 的 `OUTPUT_DIR_LOG_DIR` 控制（默认 `var/logs`），每天轮转、
+  按 `LOG_FILE_RETENTION` 清理（默认 7 天）。需要 `LOG_FILE_ENABLE=True`。
+  该目录通过 compose bind mount 持久化，CI 重建容器不会丢。
+- **Docker stdout 日志**：backend / frontend / infra 容器统一 `json-file`，
+  由 `DOCKER_LOG_MAX_SIZE`（默认 `10m`）和 `DOCKER_LOG_MAX_FILE`（默认 `3`）
+  限制大小，避免无限增长。
+- **入口 nginx**：宿主机 `/var/log/nginx/access.log`、`/var/log/nginx/error.log`。
+
+常用命令：
+
+```shell
+docker logs -f --tail=200 mini-rag-backend
+tail -f var/logs/app_$(date +%Y%m%d).log
+docker inspect mini-rag-backend --format '{{json .HostConfig.LogConfig}}'
+```

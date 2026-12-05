@@ -2,7 +2,8 @@
 
 `.env` 的定位不依赖任何项目模块：`PROJECT_ROOT/.env` 优先（环境变量指定），
 否则从本文件位置向上找第一个 `.env`；找不到就跳过（容器里通常用环境变量注入）。
-路径相关参数一律不在 `.env`，统一见 `common.config.path_config`。
+路径一般不在 `.env`，统一见 `common.config.path_config`；唯一例外是
+`OUTPUT_DIR_LOG_DIR`（文件日志目录），由 `path_config` 读取以便挂载到宿主机。
 """
 
 import os

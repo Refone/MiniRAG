@@ -506,6 +506,23 @@ def apply_sources(config: SourceConfig) -> None:
         os.environ[key] = value
 
 
+# .env 中供 compose 插值使用的部署期参数（日志目录 / Docker 日志上限）
+DEPLOY_ENV_KEYS = (
+    "OUTPUT_DIR_LOG_DIR",
+    "DOCKER_LOG_MAX_SIZE",
+    "DOCKER_LOG_MAX_FILE",
+)
+
+
+def apply_deploy_env() -> None:
+    """把 .env 的部署期参数写入进程环境, 供 compose 变量插值使用。"""
+    values = parse_env_file(ENV_FILE)
+    for key in DEPLOY_ENV_KEYS:
+        value = (values.get(key) or "").strip()
+        if value:
+            os.environ.setdefault(key, value)
+
+
 def announce_sources(config: SourceConfig) -> None:
     info(f"源策略: {config.reason}")
     for spec in SOURCE_SPECS:
@@ -1566,6 +1583,7 @@ def cmd_env_check(args: argparse.Namespace) -> int:
 
     sources = resolve_sources(args)
     apply_sources(sources)
+    apply_deploy_env()
 
     check_system(checker, system)
     check_python(checker)
@@ -1836,6 +1854,7 @@ def cmd_env_prepare(args: argparse.Namespace) -> int:
 
     sources = resolve_sources(args)
     apply_sources(sources)
+    apply_deploy_env()
 
     step("安装前检查")
     checker = run_preflight(
@@ -1949,6 +1968,7 @@ def cmd_deploy(args: argparse.Namespace) -> int:
 
     sources = resolve_sources(args)
     apply_sources(sources)
+    apply_deploy_env()
 
     step("部署前检查")
     checker = run_preflight(

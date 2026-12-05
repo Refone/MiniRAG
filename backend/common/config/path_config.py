@@ -54,6 +54,16 @@ def get_project_root() -> Path:
 # --------------------------------------------------------------------------- #
 PROJECT_ROOT = get_project_root()
 
+
+def _resolve_var_dir(env_name: str, default: Path) -> Path:
+    """运行时目录支持 .env 覆盖; 相对路径按项目根解析 (容器内即 /app)。"""
+    raw = (os.getenv(env_name) or "").strip()
+    if not raw:
+        return default
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
 # 调试 / 测试样例输入（各节点 __main__ 与 pytest 共用）
 FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures"
 
@@ -61,7 +71,7 @@ FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures"
 VAR_DIR = PROJECT_ROOT / "var"
 IMPORT_TMP_DIR = VAR_DIR / "import"
 UPLOAD_TMP_DIR = VAR_DIR / "uploads"
-LOG_DIR = VAR_DIR / "logs"
+LOG_DIR = _resolve_var_dir("OUTPUT_DIR_LOG_DIR", VAR_DIR / "logs")
 TMP_DIR = VAR_DIR / "tmp"
 
 

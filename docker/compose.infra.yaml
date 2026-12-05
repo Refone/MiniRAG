@@ -8,11 +8,19 @@ name: mini-rag
 
 x-milvus-image: &milvus-image ${MILVUS_IMAGE:-milvusdb/milvus:v3.0.2}
 
+# Docker stdout 日志上限，避免容器日志无限增长（.env 可覆盖）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-3}"
+
 services:
   # Remove the .milvus-volume-owner-* marker after restoring files owned by a
   # different user so this one-shot migration runs again.
   milvus-volume-init:
     image: *milvus-image
+    logging: *default-logging
     user: "0:0"
     network_mode: none
     read_only: true
@@ -35,6 +43,7 @@ services:
 
   etcd:
     container_name: milvus-etcd
+    logging: *default-logging
     image: ${ETCD_IMAGE:-quay.io/coreos/etcd:v3.5.25}
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
@@ -52,6 +61,7 @@ services:
 
   minio:
     container_name: milvus-minio
+    logging: *default-logging
     image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2024-05-28T17-19-04Z}
     environment:
       MINIO_ACCESS_KEY: minioadmin
@@ -70,6 +80,7 @@ services:
 
   milvus:
     container_name: milvus
+    logging: *default-logging
     image: *milvus-image
     command: ["milvus", "run", "standalone"]
     security_opt:
@@ -100,6 +111,7 @@ services:
   # ==================== Attu (Milvus GUI) ====================
   attu:
     container_name: attu
+    logging: *default-logging
     image: ${ATTU_IMAGE:-zilliz/attu:v2.5.10}
     environment:
       - MILVUS_URL=milvus:19530
@@ -114,6 +126,7 @@ services:
   # ==================== MongoDB ====================
   mongodb:
     container_name: mongodb
+    logging: *default-logging
     image: ${MONGODB_IMAGE:-mongo:7.0}
     ports:
       - "27017:27017"

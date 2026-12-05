@@ -5,6 +5,13 @@
 # 部署顺序: 先 `compose.infra.yaml` + `compose.backend.yaml`, 再本文件。
 name: mini-rag
 
+# Docker stdout 日志上限，避免容器日志无限增长（.env 可覆盖）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-3}"
+
 services:
   web:
     build:
@@ -18,6 +25,7 @@ services:
         # 站点部署前缀（子路径部署传 /minirag/），通常由 .env 的 VITE_BASE 注入
         VITE_BASE: ${VITE_BASE:-/}
     container_name: mini-rag-frontend
+    logging: *default-logging
     ports:
       - "8080:80"
 
