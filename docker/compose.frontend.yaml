@@ -15,6 +15,8 @@ services:
         NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
         NGINX_IMAGE: ${NGINX_IMAGE:-nginx:alpine}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        # 站点部署前缀（子路径部署传 /minirag/），通常由 .env 的 VITE_BASE 注入
+        VITE_BASE: ${VITE_BASE:-/}
     container_name: mini-rag-frontend
     ports:
       - "8080:80"

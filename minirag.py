@@ -1802,6 +1802,10 @@ def build_images(
     build_env = os.environ.copy()
     build_env["UV_INDEX_URL"] = mirrors.pypi_index or DEFAULT_PYPI_INDEX
     build_env["NPM_REGISTRY"] = mirrors.npm_registry or DEFAULT_NPM_REGISTRY
+    # 前端子路径部署前缀（如 /minirag/）：由 .env 的 VITE_BASE 注入 compose 构建参数
+    build_env.setdefault(
+        "VITE_BASE", parse_env_file(ENV_FILE).get("VITE_BASE", "") or "/"
+    )
     for compose_file, label in (
         (COMPOSE_BACKEND, "后端"),
         (COMPOSE_FRONTEND, "前端"),

@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import type { Element, Root } from "hast";
 import { useImageUrl } from "@/hooks/useImageUrl";
+import { resolveInternalUrl } from "@/lib/api/client";
 import { cleanImageSrc } from "@/utils/text";
 import {
   findPendingImage,
@@ -114,7 +115,10 @@ function ImagePlaceholder() {
 const MarkdownImg: Components["img"] = ({ node: _node, src, alt, ...rest }) => {
   // 统一清洗 src (BUG-005/BUG-007): 零宽字符 + 前导 "](" 伪影
   const cleanSrc = typeof src === "string" ? cleanImageSrc(src) : src;
-  const resolved = useImageUrl(cleanSrc);
+  // 后端产出的站内图片是 /api/files/** 根相对路径, 子路径部署时补前缀
+  const resolvedSrc =
+    typeof cleanSrc === "string" ? resolveInternalUrl(cleanSrc) : cleanSrc;
+  const resolved = useImageUrl(resolvedSrc);
   const imgEl = (
     <img
       src={resolved}
@@ -126,10 +130,10 @@ const MarkdownImg: Components["img"] = ({ node: _node, src, alt, ...rest }) => {
     />
   );
   // 图片可点击: 新标签页打开原图
-  if (typeof cleanSrc !== "string" || cleanSrc.length === 0) return imgEl;
+  if (typeof resolvedSrc !== "string" || resolvedSrc.length === 0) return imgEl;
   return (
     <a
-      href={cleanSrc}
+      href={resolvedSrc}
       target="_blank"
       rel="noopener noreferrer"
       className="markdown-img-link"

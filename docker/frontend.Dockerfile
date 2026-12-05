@@ -16,10 +16,13 @@ COPY frontend/package*.json ./
 ARG NPM_REGISTRY=https://registry.npmjs.org
 RUN npm install --registry="$NPM_REGISTRY"
 COPY frontend/ .
+# 站点部署前缀：根路径部署保持默认 /，子路径部署传入 /minirag/（Vite base）
+ARG VITE_BASE=/
+ENV VITE_BASE=${VITE_BASE}
 RUN npm run build
 
 # ---- 运行阶段 ----
 FROM ${NGINX_IMAGE}
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist /usr/share/nginx/html/minirag
 EXPOSE 80

@@ -5,6 +5,7 @@ import { UploadDropzone } from "@/components/docs/UploadDropzone";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InboxIcon } from "@/components/icons/AppIcons";
 import { useScrollRestore } from "@/hooks/useScrollRestore";
+import { resolveInternalUrl } from "@/lib/api/client";
 import type { DocsListItem, ImportFile } from "@/types/docs";
 
 interface DocsSidePanelProps {
@@ -115,10 +116,14 @@ export function DocsSidePanel({
                     selected={doc.doc_id === selectedId}
                     onSelect={() => onSelect(doc.doc_id)}
                     onOpenPdf={() =>
-                      doc.pdf_link && window.open(doc.pdf_link, "_blank")
+                      doc.pdf_link &&
+                      window.open(resolveInternalUrl(doc.pdf_link), "_blank")
                     }
                     onOpenChunks={() =>
-                      window.open(doc.chunks_link, "_blank")
+                      window.open(
+                        resolveInternalUrl(doc.chunks_link),
+                        "_blank",
+                      )
                     }
                     onDelete={() => onDeleteRequest(doc)}
                   />

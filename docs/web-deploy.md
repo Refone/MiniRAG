@@ -102,3 +102,44 @@ docker network rm milvus
 # 数据卷 (mongodb) 不会被 down 删除, 卷名已在 compose.infra.yaml 里显式钉死;
 # 连数据一起清掉: docker volume rm mini-rag_mongodb_data mini-rag_mongodb_config
 ```
+
+## 子路径部署（如 `/minirag/`）
+
+前端默认按站点根路径构建。若通过宿主机 nginx 暴露在子路径（例如
+`http://<SERVER>/minirag/`），构建时必须注入相同的 `VITE_BASE`，否则
+`index.html` 仍引用 `/assets/**`，浏览器会到站点根路径取资源而 404。
+
+1. 服务器 `.env` 增加（根路径部署保持 `/`）：
+
+   ```shell
+   VITE_BASE=/minirag/
+   ```
+
+   `minirag.py deploy` 会把它作为前端镜像的构建参数；直接执行
+   `docker compose -f docker/compose.frontend.yaml build` 时也可用同名环境变量覆盖。
+
+2. 宿主机 nginx 用**前缀匹配**（保留 `/minirag` 前缀，不要写成
+   `proxy_pass http://127.0.0.1:8080/;`，否则容器收到的路径会被剥掉）：
+
+   ```nginx
+   location = /minirag { return 301 /minirag/; }
+
+   location /minirag/ {
+       proxy_pass http://127.0.0.1:8080;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_buffering off;          # SSE 流式输出
+       proxy_read_timeout 3600s;
+       client_max_body_size 12m;     # 后端上传上限 10MB
+   }
+   ```
+
+3. 前端容器内部同时提供 `/minirag/` 与根路径（`:8080` 直连仍可用），
+   `/minirag/api/**` 反代到后端 `/api/**`；后端返回的 `/api/files/**` 链接由
+   前端在渲染时自动补前缀。
+
+验证：访问 `/minirag/` 后，浏览器 Network 中资源应为 `/minirag/assets/**`，
+接口应为 `/minirag/api/**`。

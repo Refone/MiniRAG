@@ -4,6 +4,8 @@ import { fileURLToPath, URL } from 'node:url'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // 站点部署前缀: 根路径部署为 "/", 子路径部署（如 /minirag/）由构建参数 VITE_BASE 注入
+  base: process.env.VITE_BASE || '/',
   plugins: [react()],
   resolve: {
     alias: {
