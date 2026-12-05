@@ -34,9 +34,9 @@ on:
   workflow_dispatch:
     inputs:
       mirror:
-        description: "依赖镜像源策略"
+        description: "依赖源策略"
         type: choice
-        options: [cn, auto, global]
+        options: [cn, global]
         default: cn
 
 permissions:

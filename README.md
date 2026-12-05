@@ -117,7 +117,8 @@ uv run minirag.py deploy
 uv run minirag.py reset
 ```
 
-国内网络可加 `--mirror cn`（`env_prepare` / `deploy` 均支持）。
+依赖源默认使用国内镜像（仓库根 `.env` 可改）；需要国际公用源时加
+`--mirror global`。`env_check` / `deploy` 会先逐个源测速，不合格直接中止。
 
 部署完成后访问 <http://localhost:8080>，API 文档在 <http://localhost:8000/docs>。
 

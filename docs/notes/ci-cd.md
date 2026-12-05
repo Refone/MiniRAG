@@ -234,7 +234,7 @@ workflow 文件：[.github/workflows/deploy.yml](../.github/workflows/deploy.yml
     会被 `paths-ignore` 跳过；
   - 同一次 push 只要包含 `backend/`、`frontend/src/`、`docker/`、`pyproject.toml`、
     `uv.lock` 等运行时代码，仍会正常部署；
-- Actions 页面手动 `Run workflow`：可选择 `cn` / `auto` / `global` 镜像策略；
+- Actions 页面手动 `Run workflow`：可选择 `cn` / `global` 依赖源策略；
   `workflow_dispatch` 不受路径过滤影响；
 - `concurrency: deploy-production`：同一时间只跑一个部署，后续任务排队，
   不会中途取消正在进行的部署。
@@ -305,5 +305,5 @@ self-hosted runner 能直接访问服务器本地环境，但 runner 本身拥�
 | `Server working tree has tracked changes`                        | 服务器上有未提交的已跟踪改动，先提交/恢复再部署                                                                                                    |
 | `Server HEAD has commits not in origin/main`                     | 服务器有本地 commit，确认后 `git reset --hard origin/main` 或先推送                                                                                |
 | `No space left on device`                                        | `docker system df`、`docker builder prune`，清理旧镜像/构建缓存                                                                                    |
-| 部署卡在 `uv sync`                                               | 检查服务器访问 PyPI 的情况，workflow 默认 `--mirror cn`；也可手动选择 `auto`                                                                       |
+| 部署卡在 `uv sync`                                               | 检查服务器访问 PyPI 的情况，workflow 默认 `--mirror cn`；也可手动选择 `global`（并检查 `.env` 的源配置）                                                                       |
 | `port is already allocated`                                      | 服务器上已有占端口的进程，先停止再部署                                                                                                             |

@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,29 +57,81 @@ DEFAULT_HTTP_TIMEOUT = 60
 UV_LOCK = ROOT / "uv.lock"
 
 DEFAULT_PYPI_INDEX = "https://pypi.org/simple"
-# 国内 PyPI 镜像按顺序尝试; 单一镜像对个别包可能 403 或暂时缺包
-CN_PYPI_MIRRORS = (
-    "https://mirrors.aliyun.com/pypi/simple",
-    "https://pypi.tuna.tsinghua.edu.cn/simple",
-    "https://mirrors.cloud.tencent.com/pypi/simple",
-    "https://repo.huaweicloud.com/repository/pypi/simple",
-)
-CN_PYPI_INDEX = CN_PYPI_MIRRORS[0]
+CN_PYPI_INDEX = "https://mirrors.aliyun.com/pypi/simple"
 DEFAULT_NPM_REGISTRY = "https://registry.npmjs.org"
 CN_NPM_REGISTRY = "https://registry.npmmirror.com"
+DEFAULT_MIN_SPEED_KBPS = 256
+SOURCE_PULL_TIMEOUT = 600
 
-# (key, 展示名, 官方地址, 国内镜像地址); 只用于连通性探测与建议
-NETWORK_TARGETS = (
-    ("pypi", "PyPI", "https://pypi.org/simple/", f"{CN_PYPI_INDEX}/"),
-    ("npm", "npm", "https://registry.npmjs.org/", f"{CN_NPM_REGISTRY}/"),
-    (
-        "dockerhub",
-        "Docker Hub",
-        "https://registry-1.docker.io/v2/",
-        "https://docker.m.daocloud.io/v2/",
+
+@dataclass(frozen=True)
+class SourceSpec:
+    """一个依赖源的声明: .env 键名、用途、官方值与国内默认值。"""
+
+    key: str
+    label: str
+    kind: str  # pypi | npm | image
+    official: str
+    cn: str
+
+
+# 所有依赖源的唯一来源: .env 覆盖 cn 值, compose 默认值使用 official 值。
+SOURCE_SPECS = (
+    SourceSpec(
+        "PYPI_INDEX_URL", "PyPI 索引", "pypi", DEFAULT_PYPI_INDEX, CN_PYPI_INDEX
     ),
-    ("ghcr", "GHCR", "https://ghcr.io/v2/", "https://ghcr.nju.edu.cn/v2/"),
-    ("quay", "Quay", "https://quay.io/v2/", None),
+    SourceSpec(
+        "NPM_REGISTRY", "npm registry", "npm", DEFAULT_NPM_REGISTRY, CN_NPM_REGISTRY
+    ),
+    SourceSpec(
+        "PYTHON_IMAGE",
+        "Python 基础镜像",
+        "image",
+        "python:3.12-slim",
+        "python:3.12-slim",
+    ),
+    SourceSpec(
+        "UV_IMAGE",
+        "uv 基础镜像",
+        "image",
+        "ghcr.io/astral-sh/uv:latest",
+        "ghcr.m.daocloud.io/astral-sh/uv:latest",
+    ),
+    SourceSpec(
+        "NODE_IMAGE", "Node 基础镜像", "image", "node:22-alpine", "node:22-alpine"
+    ),
+    SourceSpec(
+        "NGINX_IMAGE", "nginx 基础镜像", "image", "nginx:alpine", "nginx:alpine"
+    ),
+    SourceSpec(
+        "MILVUS_IMAGE",
+        "Milvus 镜像",
+        "image",
+        "milvusdb/milvus:v3.0.2",
+        "milvusdb/milvus:v3.0.2",
+    ),
+    SourceSpec(
+        "ETCD_IMAGE",
+        "etcd 镜像",
+        "image",
+        "quay.io/coreos/etcd:v3.5.25",
+        "quay.io/coreos/etcd:v3.5.25",
+    ),
+    SourceSpec(
+        "MINIO_IMAGE",
+        "MinIO 镜像",
+        "image",
+        "quay.io/minio/minio:RELEASE.2024-05-28T17-19-04Z",
+        "quay.io/minio/minio:RELEASE.2024-05-28T17-19-04Z",
+    ),
+    SourceSpec(
+        "ATTU_IMAGE",
+        "Attu 镜像",
+        "image",
+        "zilliz/attu:v2.5.10",
+        "zilliz/attu:v2.5.10",
+    ),
+    SourceSpec("MONGODB_IMAGE", "MongoDB 镜像", "image", "mongo:7.0", "mongo:7.0"),
 )
 
 # reset 只清理这些容器数据目录, 避免误删未来新增的配置类 bind mount
@@ -344,15 +397,18 @@ def run_stream(
     cwd: Path = ROOT,
     check: bool = True,
     env: Optional[dict[str, str]] = None,
+    timeout: Optional[float] = None,
 ) -> int:
     parts = [str(part) for part in cmd]
     _print(f"{_paint('$', _Color.DIM)} {_display_cmd(parts)}")
     if _DRY_RUN:
         return 0
     try:
-        completed = subprocess.run(parts, cwd=str(cwd), env=env)
+        completed = subprocess.run(parts, cwd=str(cwd), env=env, timeout=timeout)
     except FileNotFoundError as exc:
         raise CommandError(parts, 127, f"找不到命令: {parts[0]} ({exc})") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise CommandError(parts, 124, f"命令超时 ({timeout}s)") from exc
     if check and completed.returncode != 0:
         raise CommandError(parts, completed.returncode)
     return completed.returncode
@@ -377,143 +433,286 @@ def run_with_retry(
 
 
 # --------------------------------------------------------------------------- #
-# 网络探测与镜像源
+# 依赖源配置与测速
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
-class ProbeResult:
+class SourceConfig:
+    mode: str
+    values: dict[str, str]
+    min_speed_kbps: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class SourceResult:
+    key: str
+    label: str
+    value: str
     ok: bool
-    seconds: float
-    note: str = ""
+    detail: str
+    hint: str = ""
+    skipped: bool = False
 
 
-_NETWORK_CACHE: Optional[dict[str, ProbeResult]] = None
+def _parse_min_speed(env_values: dict[str, str]) -> int:
+    raw = (env_values.get("SOURCE_MIN_SPEED_KBPS") or "").strip()
+    if not raw:
+        return DEFAULT_MIN_SPEED_KBPS
+    try:
+        value = int(raw)
+    except ValueError:
+        warn(
+            "SOURCE_MIN_SPEED_KBPS 不是整数",
+            f"使用默认值 {DEFAULT_MIN_SPEED_KBPS} KB/s",
+        )
+        return DEFAULT_MIN_SPEED_KBPS
+    return value if value > 0 else DEFAULT_MIN_SPEED_KBPS
 
 
-def _probe_url(url: str, timeout: float = 3.0) -> ProbeResult:
-    """探测 URL 是否可达; 401/403/405 也算可达 (仅关心连通性与耗时)。"""
-    request = urllib.request.Request(
-        url,
-        method="HEAD",
-        headers={"User-Agent": "minirag-deploy/1.0"},
+def resolve_sources(args: argparse.Namespace) -> SourceConfig:
+    """解析全部依赖源: cn 取 .env（缺省用国内默认）, global 用官方默认。"""
+    mode = getattr(args, "mirror", "cn") or "cn"
+    if mode not in ("cn", "global"):
+        mode = "cn"
+    env_values = parse_env_file(ENV_FILE)
+
+    values: dict[str, str] = {}
+    for spec in SOURCE_SPECS:
+        if mode == "global":
+            values[spec.key] = spec.official
+            continue
+        value = (env_values.get(spec.key) or "").strip()
+        if not value and spec.key == "PYPI_INDEX_URL":
+            # 兼容旧变量名 UV_INDEX_URL
+            value = (env_values.get("UV_INDEX_URL") or "").strip()
+        values[spec.key] = value or spec.cn
+
+    if getattr(args, "pypi_index", None):
+        values["PYPI_INDEX_URL"] = args.pypi_index
+    if getattr(args, "npm_registry", None):
+        values["NPM_REGISTRY"] = args.npm_registry
+
+    reason = (
+        "国际公用源（官方默认，忽略 .env 镜像）"
+        if mode == "global"
+        else "国内源（.env / 内置国内默认）"
     )
+    return SourceConfig(mode, values, _parse_min_speed(env_values), reason)
+
+
+def apply_sources(config: SourceConfig) -> None:
+    """把源写入进程环境, compose / uv / npm / docker 共用同一份配置。"""
+    for key, value in config.values.items():
+        os.environ[key] = value
+
+
+def announce_sources(config: SourceConfig) -> None:
+    info(f"源策略: {config.reason}")
+    for spec in SOURCE_SPECS:
+        detail(f"{spec.key}={config.values[spec.key]}")
+    detail(f"SOURCE_MIN_SPEED_KBPS={config.min_speed_kbps}")
+
+
+def _download_sample(
+    url: str,
+    max_bytes: int = 512 * 1024,
+    timeout: float = 15.0,
+) -> tuple[bool, int, float, str]:
+    """下载不超过 max_bytes, 返回 (是否成功, 字节数, 耗时, 说明)。"""
+    request = urllib.request.Request(url, headers={"User-Agent": "minirag-deploy/1.0"})
     start = time.monotonic()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            response.read(1)
-            return ProbeResult(
-                True, time.monotonic() - start, f"HTTP {response.status}"
-            )
+            data = response.read(max_bytes)
+            seconds = max(time.monotonic() - start, 0.001)
+            return True, len(data), seconds, f"HTTP {response.status}"
     except urllib.error.HTTPError as exc:
-        # 401/403/405 说明服务可达; 5xx 视为镜像/服务异常
-        return ProbeResult(exc.code < 500, time.monotonic() - start, f"HTTP {exc.code}")
+        return False, 0, time.monotonic() - start, f"HTTP {exc.code}"
     except Exception as exc:
-        return ProbeResult(False, time.monotonic() - start, type(exc).__name__)
+        return False, 0, time.monotonic() - start, type(exc).__name__
 
 
-def _probe_network() -> dict[str, ProbeResult]:
-    global _NETWORK_CACHE
-    if _NETWORK_CACHE is not None:
-        return _NETWORK_CACHE
+def _pypi_wheel_url(index: str) -> str:
+    """从 simple 页取一个 wheel URL, 用它抽样测速（不逐包检查）。"""
+    page = index.rstrip("/") + "/pip/"
+    request = urllib.request.Request(page, headers={"User-Agent": "minirag-deploy/1.0"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        html = response.read(4 * 1024 * 1024).decode("utf-8", "replace")
+    hrefs = re.findall(r'href="([^"]+\.whl[^"]*)"', html)
+    if not hrefs:
+        raise ValueError("simple 页未找到 wheel")
+    return urllib.parse.urljoin(page, hrefs[-1].split("#")[0])
 
-    urls: dict[str, str] = {}
-    for key, _label, direct, mirror in NETWORK_TARGETS:
-        urls[f"{key}:direct"] = direct
-        if mirror:
-            urls[f"{key}:mirror"] = mirror
 
-    results: dict[str, ProbeResult] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(10, len(urls))) as pool:
-        futures = {name: pool.submit(_probe_url, url) for name, url in urls.items()}
-        for name, future in futures.items():
+def _probe_http_source(spec: SourceSpec, value: str, min_kbps: int) -> SourceResult:
+    if spec.kind == "pypi":
+        try:
+            url = _pypi_wheel_url(value)
+        except Exception:
+            url = value.rstrip("/") + "/pip/"
+    else:
+        url = value.rstrip("/") + "/react"
+
+    ok_flag, size, seconds, note = _download_sample(url)
+    if not ok_flag or size <= 0:
+        return SourceResult(
+            spec.key,
+            spec.label,
+            value,
+            False,
+            f"下载失败: {note}",
+            "检查 .env 中的源地址或网络",
+        )
+
+    kbps = size / 1024 / seconds
+    qualified = kbps >= min_kbps
+    detail = (
+        f"{kbps:.0f} KB/s（{size / 1024:.0f} KB / {seconds:.2f}s，阈值 {min_kbps}）"
+    )
+    hint = "" if qualified else "更换 .env 中对应源，或用 --mirror global"
+    return SourceResult(spec.key, spec.label, value, qualified, detail, hint)
+
+
+def _image_size(image: str) -> int:
+    try:
+        result = run_capture(
+            [_docker_bin(), "image", "inspect", image, "--format", "{{.Size}}"],
+            timeout=20,
+        )
+        return int(result.stdout.strip())
+    except (CommandError, ValueError):
+        return 0
+
+
+def _probe_image_source(
+    spec: SourceSpec,
+    value: str,
+    min_kbps: int,
+    docker_ok: bool,
+) -> SourceResult:
+    if not docker_ok:
+        return SourceResult(
+            spec.key, spec.label, value, True, "Docker 不可用，跳过", skipped=True
+        )
+    if image_exists(value):
+        return SourceResult(spec.key, spec.label, value, True, "本地已缓存，跳过测速")
+
+    start = time.monotonic()
+    try:
+        run_stream(
+            [_docker_bin(), "pull", value],
+            timeout=SOURCE_PULL_TIMEOUT,
+        )
+    except CommandError as exc:
+        message = exc.message or f"exit={exc.returncode}"
+        return SourceResult(
+            spec.key,
+            spec.label,
+            value,
+            False,
+            f"拉取失败: {message}",
+            "检查镜像地址或网络；也可用 --mirror global 切回官方源",
+        )
+
+    seconds = max(time.monotonic() - start, 0.001)
+    size = _image_size(value)
+    if size <= 0:
+        return SourceResult(
+            spec.key, spec.label, value, False, "拉取后无法读取镜像大小"
+        )
+
+    kbps = size / 1024 / seconds
+    qualified = kbps >= min_kbps
+    detail = (
+        f"{size / 1024 / 1024:.1f} MB / {seconds:.1f}s = {kbps:.0f} KB/s"
+        f"（阈值 {min_kbps}）"
+    )
+    hint = "" if qualified else "更换 .env 中该镜像源，或提前离线导入"
+    return SourceResult(spec.key, spec.label, value, qualified, detail, hint)
+
+
+def probe_sources(
+    config: SourceConfig,
+    docker_ok: bool = True,
+    check_images: bool = True,
+) -> list[SourceResult]:
+    http_specs = [spec for spec in SOURCE_SPECS if spec.kind in ("pypi", "npm")]
+    http_results: dict[str, SourceResult] = {}
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=max(1, len(http_specs))
+    ) as pool:
+        futures = {
+            spec.key: pool.submit(
+                _probe_http_source, spec, config.values[spec.key], config.min_speed_kbps
+            )
+            for spec in http_specs
+        }
+        for key, future in futures.items():
             try:
-                results[name] = future.result()
-            except Exception:
-                results[name] = ProbeResult(False, 0.0, "probe failed")
-    _NETWORK_CACHE = results
+                http_results[key] = future.result()
+            except Exception as exc:
+                spec = next(item for item in http_specs if item.key == key)
+                http_results[key] = SourceResult(
+                    key, spec.label, config.values[key], False, f"测速异常: {exc}"
+                )
+
+    results: list[SourceResult] = []
+    for spec in SOURCE_SPECS:
+        if spec.kind in ("pypi", "npm"):
+            results.append(http_results[spec.key])
+        elif not check_images:
+            results.append(
+                SourceResult(
+                    spec.key,
+                    spec.label,
+                    config.values[spec.key],
+                    True,
+                    "跳过镜像检查",
+                    skipped=True,
+                )
+            )
+        else:
+            results.append(
+                _probe_image_source(
+                    spec, config.values[spec.key], config.min_speed_kbps, docker_ok
+                )
+            )
     return results
 
 
-def _probe_of(results: dict[str, ProbeResult], key: str) -> ProbeResult:
-    return results.get(key, ProbeResult(False, 0.0, "not probed"))
+def check_sources(
+    checker: "Checker",
+    config: SourceConfig,
+    docker_ok: bool,
+    check_images: bool = True,
+) -> None:
+    announce_sources(config)
+    for result in probe_sources(config, docker_ok, check_images):
+        name = f"源 {result.key}"
+        if result.skipped:
+            checker.skip(name, result.detail)
+        elif result.ok:
+            checker.ok(name, result.detail)
+        else:
+            checker.fail(name, result.detail, result.hint or "调整 .env 中的源配置")
 
 
-def _latency(probe: ProbeResult) -> str:
-    return f"{probe.seconds:.1f}s" if probe.ok else "不可达"
-
-
-def _prefer_mirror(direct: ProbeResult, mirror: ProbeResult) -> bool:
-    if not mirror.ok:
-        return False
-    if not direct.ok:
-        return True
-    return direct.seconds >= 2.0 and mirror.seconds <= direct.seconds * 0.6
-
-
-@dataclass(frozen=True)
-class MirrorConfig:
-    pypi_index: Optional[str] = None
-    npm_registry: Optional[str] = None
-    reason: str = ""
-
-
-def resolve_mirror_config(args: argparse.Namespace) -> MirrorConfig:
-    """根据 --mirror / --pypi-index / --npm-registry 决定软件包索引。"""
-    override_pypi = getattr(args, "pypi_index", None)
-    override_npm = getattr(args, "npm_registry", None)
-
-    mode = getattr(args, "mirror", "auto")
-    if mode == "cn":
-        pypi_index: Optional[str] = CN_PYPI_INDEX
-        npm_registry: Optional[str] = CN_NPM_REGISTRY
-        reason = "国内镜像预设 (--mirror cn)"
-    elif mode == "global":
-        pypi_index = None
-        npm_registry = None
-        reason = "官方源预设 (--mirror global)"
-    elif override_pypi is not None and override_npm is not None:
-        pypi_index = override_pypi
-        npm_registry = override_npm
-        reason = "命令行手动指定 PyPI / npm"
-    else:
-        results = _probe_network()
-        pypi_direct = _probe_of(results, "pypi:direct")
-        pypi_mirror = _probe_of(results, "pypi:mirror")
-        npm_direct = _probe_of(results, "npm:direct")
-        npm_mirror = _probe_of(results, "npm:mirror")
-
-        use_pypi = _prefer_mirror(pypi_direct, pypi_mirror)
-        # 主镜像探测失败时也切到国内预设: 构建阶段还会按镜像列表继续回退
-        if not use_pypi and (not pypi_direct.ok or pypi_direct.seconds >= 2.0):
-            use_pypi = True
-        use_npm = _prefer_mirror(npm_direct, npm_mirror)
-        reason = (
-            "自动探测: "
-            f"PyPI 直连 {_latency(pypi_direct)} / 阿里云 {_latency(pypi_mirror)}; "
-            f"npm 直连 {_latency(npm_direct)} / npmmirror {_latency(npm_mirror)}"
-        )
-        if use_pypi and not pypi_mirror.ok:
-            reason += "（阿里云不可达，构建时继续尝试其他国内镜像）"
-        pypi_index = CN_PYPI_INDEX if use_pypi else None
-        npm_registry = CN_NPM_REGISTRY if use_npm else None
-
-    if override_pypi is not None:
-        pypi_index = override_pypi
-        reason += "；PyPI 手动指定"
-    if override_npm is not None:
-        npm_registry = override_npm
-        reason += "；npm 手动指定"
-    return MirrorConfig(pypi_index, npm_registry, reason)
-
-
-def announce_mirrors(config: MirrorConfig) -> None:
-    if config.pypi_index:
-        info(f"PyPI 索引: {config.pypi_index}")
-    if config.npm_registry:
-        info(f"npm registry: {config.npm_registry}")
-    if not config.pypi_index and not config.npm_registry:
-        info("软件包索引: 使用官方源直连")
-    if config.reason:
-        detail(f"策略: {config.reason}")
+def validate_sources(
+    config: SourceConfig,
+    docker_ok: bool = True,
+    check_images: bool = True,
+) -> bool:
+    announce_sources(config)
+    all_ok = True
+    for result in probe_sources(config, docker_ok, check_images):
+        if result.skipped:
+            info(f"{result.key}: {result.detail}")
+        elif result.ok:
+            ok(f"源 {result.key}: {result.detail}")
+        else:
+            fail(f"源 {result.key}: {result.detail}", result.hint)
+            all_ok = False
+    return all_ok
 
 
 # --------------------------------------------------------------------------- #
@@ -834,90 +1033,6 @@ def _docker_registry_mirrors() -> list[str]:
     if not isinstance(mirrors, list):
         return []
     return [str(mirror) for mirror in mirrors if mirror]
-
-
-def check_network(checker: Checker) -> None:
-    results = _probe_network()
-    pypi_direct = _probe_of(results, "pypi:direct")
-    pypi_mirror = _probe_of(results, "pypi:mirror")
-    npm_direct = _probe_of(results, "npm:direct")
-    npm_mirror = _probe_of(results, "npm:mirror")
-    docker_direct = _probe_of(results, "dockerhub:direct")
-    docker_mirror = _probe_of(results, "dockerhub:mirror")
-    quay_direct = _probe_of(results, "quay:direct")
-    ghcr_direct = _probe_of(results, "ghcr:direct")
-
-    summary = " / ".join(
-        (
-            f"PyPI {_latency(pypi_direct)}",
-            f"npm {_latency(npm_direct)}",
-            f"Docker Hub {_latency(docker_direct)}",
-            f"Quay {_latency(quay_direct)}",
-            f"GHCR {_latency(ghcr_direct)}",
-        )
-    )
-    if (
-        pypi_direct.ok
-        and npm_direct.ok
-        and pypi_direct.seconds < 3.0
-        and npm_direct.seconds < 3.0
-    ):
-        checker.ok("网络直连", summary)
-    else:
-        checker.warn(
-            "网络直连",
-            summary,
-            "国内网络建议使用 --mirror cn，或为 Docker / shell 配置代理",
-        )
-
-    if _prefer_mirror(pypi_direct, pypi_mirror) or _prefer_mirror(
-        npm_direct, npm_mirror
-    ):
-        checker.warn(
-            "国内镜像",
-            f"PyPI 阿里云 {_latency(pypi_mirror)} / npm npmmirror {_latency(npm_mirror)}",
-            "使用 --mirror cn 可加速 uv / npm 依赖下载",
-        )
-
-    mirror_list = _docker_registry_mirrors()
-    if not docker_direct.ok:
-        if mirror_list:
-            checker.ok(
-                "Docker Hub",
-                "直连不可达，但 daemon 已配置 mirror: " + ", ".join(mirror_list),
-            )
-        elif docker_mirror.ok:
-            checker.warn(
-                "Docker Hub",
-                f"直连不可达；DaoCloud 镜像 {_latency(docker_mirror)}",
-                "配置 /etc/docker/daemon.json 的 registry-mirrors 后重启 Docker"
-                "（仅对 Docker Hub 生效）",
-            )
-        else:
-            checker.warn(
-                "Docker Hub",
-                "直连不可达，且未探测到可用镜像",
-                "配置 registry-mirrors，或提前导入离线镜像",
-            )
-    elif docker_direct.seconds >= 4.0 and not mirror_list:
-        checker.warn(
-            "Docker Hub",
-            f"直连较慢 ({_latency(docker_direct)})",
-            "可配置 registry-mirrors 加速基础镜像拉取",
-        )
-
-    if not quay_direct.ok:
-        checker.warn(
-            "Quay",
-            "直连不可达（etcd / MinIO 镜像）",
-            "配置可达的 quay 代理，或提前导入离线镜像",
-        )
-    if not ghcr_direct.ok:
-        checker.warn(
-            "GHCR",
-            "直连不可达（uv 构建镜像）",
-            "可通过 UV_IMAGE 换成镜像站地址，或提前导入离线镜像",
-        )
 
 
 def _tool_version(cmd: Iterable[str], timeout: int = 10) -> str:
@@ -1449,6 +1564,9 @@ def cmd_env_check(args: argparse.Namespace) -> int:
     _print_header("环境检查", system)
     checker = Checker()
 
+    sources = resolve_sources(args)
+    apply_sources(sources)
+
     check_system(checker, system)
     check_python(checker)
     check_project_files(checker)
@@ -1459,7 +1577,7 @@ def cmd_env_check(args: argparse.Namespace) -> int:
     if compose_ok:
         check_compose_config(checker)
     if not args.skip_network:
-        check_network(checker)
+        check_sources(checker, sources, daemon_ok)
     check_toolchains(checker, system)
     check_local_deps(checker)
     if daemon_ok:
@@ -1616,73 +1734,45 @@ def ensure_uv(args: argparse.Namespace, system: SystemInfo) -> Optional[str]:
     return uv
 
 
-def _pypi_candidates(primary: str) -> list[str]:
-    candidates = [primary]
-    if primary == DEFAULT_PYPI_INDEX:
-        return candidates
-    known = any(
-        primary == mirror or primary.startswith(f"{mirror.rstrip('/')}/")
-        for mirror in CN_PYPI_MIRRORS
-    )
-    if known:
-        candidates = [primary, *CN_PYPI_MIRRORS, DEFAULT_PYPI_INDEX]
-    seen: set[str] = set()
-    result: list[str] = []
-    for candidate in candidates:
-        if candidate not in seen:
-            seen.add(candidate)
-            result.append(candidate)
-    return result
-
-
 def sync_python_deps(
     uv: str,
     args: argparse.Namespace,
-    mirrors: MirrorConfig,
+    sources: SourceConfig,
 ) -> None:
     cmd = [uv, "sync", "--frozen"]
     if args.no_dev:
         cmd.append("--no-dev")
 
-    if not mirrors.pypi_index or mirrors.pypi_index == DEFAULT_PYPI_INDEX:
+    index = sources.values["PYPI_INDEX_URL"].rstrip("/")
+    if index == DEFAULT_PYPI_INDEX.rstrip("/"):
         run_stream(cmd)
         return
 
-    candidates = _pypi_candidates(mirrors.pypi_index)
     if _DRY_RUN:
-        run_stream([uv, "lock", "--default-index", mirrors.pypi_index])
+        run_stream([uv, "lock", "--default-index", index])
         run_stream(cmd)
         return
 
     # uv.lock 记录的是 pypi.org / files.pythonhosted.org 地址，--frozen 不会改用镜像；
-    # 临时按镜像重新锁定（保持锁内版本，只重写 source/URL），安装后恢复原文件。
-    # 已知国内镜像会按顺序回退，避免单个镜像对个别包 403 / 缺包导致整体失败。
+    # 临时按配置的索引重新锁定（保持锁内版本，只重写 source/URL），安装后恢复原文件。
+    info(f"PyPI 索引: {index}")
     original_lock = UV_LOCK.read_bytes()
     try:
-        for index in candidates:
-            info(f"PyPI 索引: {index}")
-            lock_rc = run_stream([uv, "lock", "--default-index", index], check=False)
-            if lock_rc != 0:
-                warn(f"重新锁定失败，尝试下一个镜像: {index}")
-                UV_LOCK.write_bytes(original_lock)
-                continue
-            sync_rc = run_stream(cmd, check=False)
-            if sync_rc == 0:
-                return
-            warn(f"依赖安装失败，尝试下一个镜像: {index}")
-            UV_LOCK.write_bytes(original_lock)
+        run_stream([uv, "lock", "--default-index", index])
+        run_stream(cmd)
+    except CommandError as exc:
+        raise CommandError(
+            exc.cmd,
+            exc.returncode,
+            f"{exc.message}\n  PyPI 源: {index}（来自 .env 或 --pypi-index）；检查后重试",
+        ) from exc
     finally:
         UV_LOCK.write_bytes(original_lock)
-    raise CommandError(
-        [],
-        1,
-        "所有 PyPI 镜像均失败；请检查网络，或用 --pypi-index 指定可用镜像",
-    )
 
 
 def install_node_deps(
     args: argparse.Namespace,
-    mirrors: MirrorConfig,
+    sources: SourceConfig,
 ) -> None:
     npm = shutil.which("npm")
     if not npm:
@@ -1702,9 +1792,10 @@ def install_node_deps(
     else:
         warn("缺少 frontend/package-lock.json", "回退到 npm install")
         cmd = [npm, "install", "--no-audit", "--no-fund"]
-    if mirrors.npm_registry:
-        info(f"npm registry: {mirrors.npm_registry}")
-        cmd.append(f"--registry={mirrors.npm_registry}")
+    registry = sources.values["NPM_REGISTRY"].rstrip("/")
+    if registry != DEFAULT_NPM_REGISTRY.rstrip("/"):
+        info(f"npm registry: {registry}")
+        cmd.append(f"--registry={registry}")
     run_stream(cmd, cwd=WEB_DIR)
     ok("前端依赖已就绪 (frontend/node_modules)")
 
@@ -1743,6 +1834,9 @@ def cmd_env_prepare(args: argparse.Namespace) -> int:
     if not ensure_env_files(args.dry_run):
         return 1
 
+    sources = resolve_sources(args)
+    apply_sources(sources)
+
     step("安装前检查")
     checker = run_preflight(
         require_env=ENV_FILE.is_file(),
@@ -1752,11 +1846,11 @@ def cmd_env_prepare(args: argparse.Namespace) -> int:
     if checker.failures:
         return 1
 
-    mirrors = MirrorConfig()
-    if not args.skip_python or not args.skip_node:
-        step("镜像源选择")
-        mirrors = resolve_mirror_config(args)
-        announce_mirrors(mirrors)
+    step("依赖源检查")
+    if _DRY_RUN:
+        info("[dry-run] 跳过依赖源测速")
+    elif not validate_sources(sources, check_images=not args.skip_pull):
+        return 1
 
     if args.skip_python:
         info("跳过 Python 依赖 (--skip-python)")
@@ -1765,13 +1859,13 @@ def cmd_env_prepare(args: argparse.Namespace) -> int:
         if not uv:
             return 1
         step("安装 Python 依赖")
-        sync_python_deps(uv, args, mirrors)
+        sync_python_deps(uv, args, sources)
         ok("Python 依赖已就绪 (.venv)")
 
     if args.skip_node:
         info("跳过前端依赖 (--skip-node)")
     else:
-        install_node_deps(args, mirrors)
+        install_node_deps(args, sources)
 
     if args.skip_pull:
         info("跳过 Docker 镜像拉取 (--skip-pull)")
@@ -1795,13 +1889,8 @@ def cmd_env_prepare(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 # deploy
 # --------------------------------------------------------------------------- #
-def build_images(
-    args: argparse.Namespace,
-    mirrors: MirrorConfig,
-) -> None:
+def build_images(args: argparse.Namespace) -> None:
     build_env = os.environ.copy()
-    build_env["UV_INDEX_URL"] = mirrors.pypi_index or DEFAULT_PYPI_INDEX
-    build_env["NPM_REGISTRY"] = mirrors.npm_registry or DEFAULT_NPM_REGISTRY
     # 前端子路径部署前缀（如 /minirag/）：由 .env 的 VITE_BASE 注入 compose 构建参数
     build_env.setdefault(
         "VITE_BASE", parse_env_file(ENV_FILE).get("VITE_BASE", "") or "/"
@@ -1858,6 +1947,9 @@ def cmd_deploy(args: argparse.Namespace) -> int:
     system = detect_system()
     _print_header("一键部署", system)
 
+    sources = resolve_sources(args)
+    apply_sources(sources)
+
     step("部署前检查")
     checker = run_preflight(
         require_env=True,
@@ -1868,13 +1960,15 @@ def cmd_deploy(args: argparse.Namespace) -> int:
         return 1
 
     if args.no_build:
-        info("跳过镜像构建 (--no-build)")
+        info("跳过镜像构建与源检查 (--no-build)")
         ensure_built_images()
     else:
-        step("镜像源选择")
-        mirrors = resolve_mirror_config(args)
-        announce_mirrors(mirrors)
-        build_images(args, mirrors)
+        step("依赖源检查")
+        if _DRY_RUN:
+            info("[dry-run] 跳过依赖源测速")
+        elif not validate_sources(sources):
+            return 1
+        build_images(args)
 
     _start_with_log_hint(COMPOSE_INFRA, "基础设施", args.timeout)
     _start_with_log_hint(COMPOSE_BACKEND, "后端", args.timeout)
@@ -2229,21 +2323,21 @@ def cmd_reset(args: argparse.Namespace) -> int:
 def _add_mirror_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--mirror",
-        choices=("auto", "global", "cn"),
-        default="auto",
-        help="软件包镜像策略: auto=自动探测, global=官方源, cn=国内镜像",
+        choices=("cn", "global"),
+        default="cn",
+        help="依赖源策略: cn=使用 .env 的国内源并逐项测速（默认）, global=全部使用国际公用源",
     )
     parser.add_argument(
         "--pypi-index",
         metavar="URL",
         default=None,
-        help="覆盖 PyPI 索引（例如阿里云 / 清华镜像）",
+        help="覆盖 .env 的 PYPI_INDEX_URL（例如阿里云 / 清华镜像）",
     )
     parser.add_argument(
         "--npm-registry",
         metavar="URL",
         default=None,
-        help="覆盖 npm registry（例如 https://registry.npmmirror.com）",
+        help="覆盖 .env 的 NPM_REGISTRY（例如 https://registry.npmmirror.com）",
     )
 
 
@@ -2281,8 +2375,9 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--skip-network",
         action="store_true",
-        help="跳过 PyPI / npm / Docker 镜像源连通性探测",
+        help="跳过依赖源下载测速",
     )
+    _add_mirror_args(check)
     check.set_defaults(func=cmd_env_check)
 
     prepare = subparsers.add_parser(

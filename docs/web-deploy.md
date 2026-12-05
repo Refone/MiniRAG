@@ -35,39 +35,45 @@ python minirag.py reset --keep-down      # 清空后不重启
 若不想删除数据卷、只想在现有基础设施上 drop 并重建 Milvus 集合 / MinIO bucket，
 可运行 `.venv/bin/python tools/reset_db.py`（需 infra 已启动）。
 
-## 国内网络与镜像源
+## 依赖源与镜像策略
 
-`env_check` 会并行探测 PyPI / npm / Docker Hub / Quay / GHCR 的直连与镜像耗时
-（`--skip-network` 跳过）。`env_prepare` / `deploy` 默认 `--mirror auto`，
-直连明显更慢时自动使用阿里云 PyPI + npmmirror：
+所有依赖源都在仓库根 `.env` 中配置，默认 `--mirror cn`。`env_check` / `env_prepare` /
+`deploy` 会按 `.env` 逐个源做下载测速，低于 `SOURCE_MIN_SPEED_KBPS` 视为不合格并中止；
+构建/安装/拉取都使用同一份源配置，不再有单独的特殊镜像变量。
+
+`--mirror global` 忽略 `.env` 的国内源，全部使用 compose 中的国际公用默认值。
+
+| `.env` 变量             | 用途                   | 国内默认                              | global 默认                    |
+| ----------------------- | ---------------------- | ------------------------------------- | ------------------------------ |
+| `PYPI_INDEX_URL`        | PyPI 索引（uv / 构建） | `https://mirrors.aliyun.com/pypi/simple` | `https://pypi.org/simple`   |
+| `NPM_REGISTRY`          | npm registry           | `https://registry.npmmirror.com`      | `https://registry.npmjs.org`   |
+| `PYTHON_IMAGE`          | 后端基础镜像           | `python:3.12-slim`                    | 同左                           |
+| `UV_IMAGE`              | uv 二进制镜像          | `ghcr.m.daocloud.io/astral-sh/uv:latest` | `ghcr.io/astral-sh/uv:latest` |
+| `NODE_IMAGE`            | 前端构建镜像           | `node:22-alpine`                      | 同左                           |
+| `NGINX_IMAGE`           | 前端运行镜像           | `nginx:alpine`                        | 同左                           |
+| `MILVUS_IMAGE`          | Milvus                 | `milvusdb/milvus:v3.0.2`              | 同左                           |
+| `ETCD_IMAGE`            | etcd                   | `quay.io/coreos/etcd:v3.5.25`         | 同左                           |
+| `MINIO_IMAGE`           | MinIO                  | `quay.io/minio/minio:RELEASE.2024-05-28T17-19-04Z` | 同左              |
+| `ATTU_IMAGE`            | Attu                   | `zilliz/attu:v2.5.10`                 | 同左                           |
+| `MONGODB_IMAGE`         | MongoDB                | `mongo:7.0`                           | 同左                           |
+| `SOURCE_MIN_SPEED_KBPS` | 测速阈值（KB/s）       | `256`                                 | `256`                          |
+
+测速方式：
+
+- PyPI：从 `pip` 的 simple 页取一个 wheel 抽样下载最多 512 KB 计速（不逐包检查）；
+- npm：下载 registry 元数据样本计速；
+- 镜像：本地未缓存时真实 `docker pull` 并按镜像大小/耗时计速，已缓存则跳过。
 
 ```shell
-python minirag.py env_check
-python minirag.py deploy --mirror cn
-python minirag.py env_prepare --mirror cn
-python minirag.py deploy --pypi-index https://mirrors.aliyun.com/pypi/simple
-python minirag.py deploy --npm-registry https://registry.npmmirror.com
-# 腾讯云主机可优先用内网镜像
-python minirag.py deploy --mirror cn \
-  --pypi-index https://mirrors.cloud.tencent.com/pypi/simple
+python minirag.py env_check                  # 逐源测速，不合格直接失败
+python minirag.py deploy                     # 默认 --mirror cn
+python minirag.py deploy --mirror global     # 全部使用国际公用源
+python minirag.py deploy --pypi-index https://mirrors.cloud.tencent.com/pypi/simple
 ```
 
-后端 Dockerfile 会先用镜像重新 `uv lock`（保持版本，只重写 `uv.lock` 里的 source/URL），
-再 `uv sync --frozen`；宿主机 `env_prepare` 同样临时改写并在结束后恢复 `uv.lock`。
-对已知国内镜像会按阿里云 → 清华 → 腾讯云 → 华为云 → 官方源回退，避免单点 403 / 缺包。
-
-Docker 基础镜像由 daemon 拉取，国内可配置 `registry-mirrors`（仅 Docker Hub）：
-
-```json
-{
-  "registry-mirrors": ["https://docker.m.daocloud.io"]
-}
-```
-
-Linux 修改 `/etc/docker/daemon.json` 后重启 docker；Docker Desktop 在设置 → Docker Engine 修改。
-`quay.io` 的 etcd / MinIO 镜像不受此配置影响，直连不通时需代理或离线导入。
-基础镜像也可用 `PYTHON_IMAGE` / `UV_IMAGE` / `NODE_IMAGE` / `NGINX_IMAGE` 环境变量
-覆盖为镜像站地址（示例见 README「国内网络与镜像源」）。
+Docker Hub 基础镜像仍可配合 daemon 的 `registry-mirrors`（只对 Docker Hub 生效）：
+Linux 修改 `/etc/docker/daemon.json` 后重启 docker。GHCR / Quay 不受该配置影响，
+所以 `UV_IMAGE` / `ETCD_IMAGE` 在 `.env` 中直接指向可用镜像站。
 
 ## 手动部署
 

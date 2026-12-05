@@ -11,7 +11,7 @@ services:
       context: ..
       dockerfile: docker/frontend.Dockerfile
       args:
-        # 国内网络可在 shell 里 export 这些变量，或由 minirag.py --mirror 注入
+        # 依赖源由 .env 统一配置（--mirror cn 读取 .env，--mirror global 用官方默认）
         NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
         NGINX_IMAGE: ${NGINX_IMAGE:-nginx:alpine}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
