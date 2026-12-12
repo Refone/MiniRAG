@@ -2,9 +2,13 @@ import type { ReactNode } from "react";
 import {
   BookIcon,
   ChatIcon,
+  FileIcon,
+  ForkIcon,
   GaugeIcon,
+  QuoteIcon,
   SparkIcon,
 } from "@/components/icons/AppIcons";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { WELCOME_QUESTIONS } from "@/lib/constants";
 
 interface FeatureProps {
@@ -37,29 +41,32 @@ function Feature({ icon, title, desc, preview, index }: FeatureProps) {
 
 const ChatPreview = (
   <>
-    <span className="wp-bubble" />
-    <span className="wp-line" style={{ width: "86%" }} />
-    <span className="wp-row">
-      <span className="wp-img" />
-      <span className="wp-col">
-        <span className="wp-line" style={{ width: "100%" }} />
-        <span className="wp-line" style={{ width: "70%" }} />
-      </span>
-    </span>
+    <span className="wp-msg is-user">耳机怎么连蓝牙？</span>
+    <span className="wp-msg is-bot">按图示三步即可完成配对</span>
   </>
 );
 
 const DocsPreview = (
   <>
-    <span className="wp-file">
-      <span className="wp-file-ico" />
-      <span className="wp-line" style={{ width: "54%" }} />
-      <span className="wp-tag">已完成</span>
+    <span className="wp-task-head">
+      <FileIcon />
+      <span className="wp-task-name">QC Ultra 手册.zip</span>
+      <StatusBadge label="处理中" className="status-processing" />
     </span>
-    <span className="wp-chunks">
-      {[72, 48, 90, 60].map((w, i) => (
-        <span key={i} className="wp-chunk" style={{ width: `${w}%` }} />
-      ))}
+    <span className="wp-fork">
+      <span className="fork-mark">
+        <ForkIcon />
+      </span>
+      <span>
+        已分叉 <strong>4</strong> 个 md 任务
+      </span>
+      <span className="wp-fork-count">2 / 4 完成</span>
+    </span>
+    <span className="fork-meter">
+      <span className="is-completed" />
+      <span className="is-completed" />
+      <span className="is-processing" />
+      <span />
     </span>
   </>
 );
@@ -135,11 +142,9 @@ export function WelcomeCard({
                 onClick={() => onPickQuestion(q)}
                 title="点击填入输入框"
               >
-                <ChatIcon />
+                <QuoteIcon className="welcome-quote is-open" />
                 <span>{q}</span>
-                <span className="welcome-question-arrow" aria-hidden="true">
-                  →
-                </span>
+                <QuoteIcon className="welcome-quote" />
               </button>
             ))}
           </div>
