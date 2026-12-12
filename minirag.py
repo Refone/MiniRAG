@@ -6,6 +6,8 @@
     python minirag.py env_prepare   # 安装三方包并拉取 Docker 镜像
     python minirag.py deploy        # 构建前后端镜像并按顺序拉起容器
     python minirag.py reset         # 清空持久化存储并重置数据库
+    python minirag.py dump-doc      # 导出文档状态为 checkpoint tar.gz
+    python minirag.py reset-doc     # 从 checkpoint tar.gz 还原文档状态
 
 支持 Linux / macOS / Windows, 仅依赖 Python 标准库与 Docker Compose v2。
 """
@@ -50,6 +52,7 @@ VAR_DIR = ROOT / "var"
 VAR_UPLOADS = VAR_DIR / "uploads"
 VAR_IMPORT = VAR_DIR / "import"
 VAR_TMP = VAR_DIR / "tmp"
+DOC_CHECKPOINT_TOOL = ROOT / "tools" / "doc_checkpoint.py"
 
 MIN_PYTHON = (3, 12)
 DEFAULT_WAIT_TIMEOUT = 600
@@ -2338,6 +2341,94 @@ def cmd_reset(args: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# 文档 checkpoint（dump-doc / reset-doc）
+# --------------------------------------------------------------------------- #
+def _require_venv_python() -> Path:
+    """返回项目 venv 的 python；缺失时抛 CommandError（提示 env_prepare）。"""
+    venv_python = _venv_python()
+    if not venv_python.exists():
+        raise CommandError(
+            [str(venv_python)],
+            127,
+            "缺少 Python 依赖 (.venv)；先运行 ./minirag.py env_prepare",
+        )
+    return venv_python
+
+
+def _ensure_tar_gz(path: Path) -> Path:
+    """dump-doc 输出路径未带 .tar.gz 时自动补全。"""
+    if path.name.endswith(".tar.gz"):
+        return path
+    return Path(f"{path}.tar.gz")
+
+
+def _run_checkpoint_tool(timeout: int, *tool_args: str) -> None:
+    """用项目 venv 运行 tools/doc_checkpoint.py（宿主机直连 127.0.0.1 端口）。"""
+    cmd = [str(_require_venv_python()), str(DOC_CHECKPOINT_TOOL), *tool_args]
+    run_stream(cmd, timeout=timeout)
+
+
+def cmd_dump_doc(args: argparse.Namespace) -> int:
+    system = detect_system()
+    _print_header("导出文档 checkpoint", system)
+
+    output = _ensure_tar_gz(Path(args.output).expanduser())
+
+    step("前置检查")
+    checker = run_preflight(
+        require_env=False,
+        include_ports=False,
+        include_toolchains=False,
+        include_disk=False,
+    )
+    if checker.failures:
+        return 1
+
+    step("启动基础设施")
+    _start_with_log_hint(COMPOSE_INFRA, "基础设施", args.timeout)
+
+    step("导出文档状态")
+    _run_checkpoint_tool(args.timeout, "export", str(output))
+
+    step("完成")
+    _print(f"checkpoint 已导出: {output}")
+    _print(
+        "该 tar.gz 仅含文档状态（Milvus 两集合 + MinIO minirag bucket），不含 MongoDB。"
+    )
+    return 0
+
+
+def cmd_reset_doc(args: argparse.Namespace) -> int:
+    system = detect_system()
+    _print_header("还原文档 checkpoint", system)
+
+    checkpoint = Path(args.checkpoint).expanduser()
+    if not checkpoint.is_file():
+        fail("checkpoint 文件不存在", str(checkpoint))
+        return 1
+
+    step("前置检查")
+    checker = run_preflight(
+        require_env=False,
+        include_ports=False,
+        include_toolchains=False,
+        include_disk=False,
+    )
+    if checker.failures:
+        return 1
+
+    step("启动基础设施")
+    _start_with_log_hint(COMPOSE_INFRA, "基础设施", args.timeout)
+
+    step("还原文档状态")
+    _run_checkpoint_tool(args.timeout, "import", str(checkpoint))
+
+    step("完成")
+    _print("文档状态已还原；MongoDB 未改动（对话记录与 token 统计保留）。")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
 # 入口
 # --------------------------------------------------------------------------- #
 def _add_mirror_args(parser: argparse.ArgumentParser) -> None:
@@ -2380,6 +2471,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python minirag.py env_prepare\n"
             "  python minirag.py deploy\n"
             "  python minirag.py reset\n"
+            "  python minirag.py dump-doc demo.tar.gz\n"
+            "  python minirag.py reset-doc demo.tar.gz\n"
         ),
     )
     parser.add_argument(
@@ -2458,6 +2551,32 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"等待容器健康的秒数（默认 {DEFAULT_WAIT_TIMEOUT}）",
     )
     reset.set_defaults(func=cmd_reset)
+
+    dump = subparsers.add_parser(
+        "dump-doc", parents=[common], help="导出文档状态为 checkpoint tar.gz"
+    )
+    dump.add_argument("output", help="输出 tar.gz 路径（未带 .tar.gz 会自动补全）")
+    dump.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_WAIT_TIMEOUT,
+        help=f"等待容器健康的秒数（默认 {DEFAULT_WAIT_TIMEOUT}）",
+    )
+    dump.set_defaults(func=cmd_dump_doc)
+
+    reset_doc = subparsers.add_parser(
+        "reset-doc",
+        parents=[common],
+        help="从 checkpoint tar.gz 还原文档状态（不动 MongoDB）",
+    )
+    reset_doc.add_argument("checkpoint", help="checkpoint tar.gz 路径")
+    reset_doc.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_WAIT_TIMEOUT,
+        help=f"等待容器健康的秒数（默认 {DEFAULT_WAIT_TIMEOUT}）",
+    )
+    reset_doc.set_defaults(func=cmd_reset_doc)
 
     return parser
 

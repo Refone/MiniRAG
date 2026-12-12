@@ -215,6 +215,32 @@ class MiniRagMinioClient:
 
         return stat.content_type or "application/octet-stream", _iter_chunks()
 
+    def list_object_names(self, prefix: str = "", recursive: bool = True) -> list[str]:
+        """列出 bucket 内对象名（默认递归全量），供 checkpoint 导出遍历。"""
+        objects = self._minio.list_objects(
+            bucket_name=self.bucket_name, prefix=prefix, recursive=recursive
+        )
+        return [obj.object_name for obj in objects]
+
+    def download_object(self, object_name: str, dest_path: str) -> None:
+        """下载单个对象到本地文件（checkpoint 导出用），父目录须已存在。"""
+        self._minio.fget_object(
+            bucket_name=self.bucket_name, object_name=object_name, file_path=dest_path
+        )
+
+    def upload_object(self, object_name: str, file_path: str) -> None:
+        """按精确 object_name 上传本地文件（checkpoint 还原用，不返回代理 URL）。
+
+        与 upload_file 的区别：object_name 原样传入，不做 prefix/as_name 拼接，
+        也不生成入库代理地址——还原只需保证对象路径与库里存的 URL 一致。
+        """
+        self._minio.fput_object(
+            bucket_name=self.bucket_name,
+            object_name=object_name,
+            file_path=file_path,
+            content_type=guess_type(file_path)[0],
+        )
+
 
 @lru_cache(maxsize=1)
 def get_minio_client() -> MiniRagMinioClient:

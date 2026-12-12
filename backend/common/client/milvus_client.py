@@ -521,6 +521,47 @@ class MiniRagMilvusClient(MilvusClient):
         )
 
     # ------------------------------------------------------------------ #
+    # 全量导出 (checkpoint 用): 含向量列, 与检索/列表页的标量导出区分
+    # ------------------------------------------------------------------ #
+
+    def query_docs_all(self) -> list[dict]:
+        """导出 minirag_docs 全量行 (含摘要稠密向量与关键词稀疏向量)。
+
+        列表页的 query_docs_page 刻意不取向量列; checkpoint 无损还原需要完整
+        向量, 故单独提供本方法。分页累加规避单次 query 的 limit 上限。
+        """
+        return self._query_all(ENV_CONFIG.milvus.collection_docs)
+
+    def query_chunks_all(self) -> list[dict]:
+        """导出 minirag_chunks 全量行 (含 content 稠密/稀疏向量)。"""
+        return self._query_all(ENV_CONFIG.milvus.collection_chunks)
+
+    def _query_all(self, collection_name: str) -> list[dict]:
+        """分页取回集合全量行 (output_fields=["*"] 含向量列)。
+
+        按主键 id 升序翻页, 保证分页边界稳定不重不漏; Strong 一致性对齐
+        其余写后读场景。集合不存在时由调用侧 (checkpoint 导出) 前置判断。
+        """
+        rows: list[dict] = []
+        offset = 0
+        page_size = 16384
+        while True:
+            res = self.query(
+                collection_name=collection_name,
+                filter="",
+                output_fields=["*"],
+                offset=offset,
+                limit=page_size,
+                order_by="id:asc",
+                consistency_level="Strong",
+            )
+            page = list(res) if res else []
+            rows.extend(page)
+            if len(page) < page_size:
+                return rows
+            offset += page_size
+
+    # ------------------------------------------------------------------ #
     # 集合初始化
     # ------------------------------------------------------------------ #
 
