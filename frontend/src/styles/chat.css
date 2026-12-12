@@ -1018,6 +1018,11 @@ details.progress[open] summary::before {
   color: var(--warning);
 }
 
+/* 预览插画保持静止：持续旋转会在欢迎页一直抢注意力 */
+.welcome-preview .status-icon-loading {
+  animation: none;
+}
+
 .welcome-preview .wp-num {
   font-size: 17px;
   font-weight: 650;
