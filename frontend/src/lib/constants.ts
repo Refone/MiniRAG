@@ -20,9 +20,11 @@ export const PAGE_TABS: { key: PageKey; label: string }[] = [
 
 /* ==================== 对话域 ==================== */
 
-export const WELCOME_TEXT =
-  "你好，我是智能知识库小助手。你可以直接提问，我会在“阶段进度”里展示处理过程。";
-export const WELCOME_HINT = "提示：可以问“如何使用万用表测量电压？”";
+/** 欢迎卡片中的示例问题：点击填入输入框 */
+export const WELCOME_QUESTIONS = [
+  "Bose QC 耳机，如何蓝牙连接手机",
+  "Bose QC 耳机，多功能键都有哪些功能",
+];
 /** 任务状态文案（与后端 TaskStatus 1:1；查询卡片与导入卡片共用） */
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   pending: "等待中",

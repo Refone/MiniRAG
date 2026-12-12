@@ -6,6 +6,8 @@ import type { ProgressView } from "./app";
 export interface ChatMessage {
   id: string;
   role: "user" | "bot";
+  /** 特殊消息形态：welcome = 开场欢迎卡片（不走 Markdown 渲染） */
+  kind?: "welcome";
   text: string;
   time: string;
   hint?: string;

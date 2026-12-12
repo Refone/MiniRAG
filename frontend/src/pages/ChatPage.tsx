@@ -8,6 +8,7 @@ import {
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { QueryTaskBar } from "@/components/chat/QueryTaskBar";
+import { WelcomeCard } from "@/components/chat/WelcomeCard";
 import { Toast } from "@/components/ui/Toast";
 import { useApiHealth } from "@/hooks/useApiHealth";
 import { useScrollRestore } from "@/hooks/useScrollRestore";
@@ -44,6 +45,18 @@ export function ChatPage() {
   /** 聊天页容器：用于计算 composer 的动态高度上限（页面高度 50%） */
   const pageRef = useRef<HTMLDivElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  /** 欢迎卡片示例问题：填入输入框并把光标放到末尾，不自动发送 */
+  const handlePickQuestion = useCallback((question: string) => {
+    setInput(question);
+    requestAnimationFrame(() => {
+      const ta = inputRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(question.length, question.length);
+    });
+  }, []);
 
   // 切 Tab 的滚动位置恢复（是否贴底由 hook 按滚动位置自行判定）
   useScrollRestore(chatRef, { followBottom: true });
@@ -179,9 +192,13 @@ export function ChatPage() {
       <div className="chat" ref={chatRef} onScroll={handleChatScroll}>
         <div className="chat-inner">
           <div className="dayline">今天</div>
-          {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} />
-          ))}
+          {messages.map((m) =>
+            m.kind === "welcome" ? (
+              <WelcomeCard key={m.id} onPickQuestion={handlePickQuestion} />
+            ) : (
+              <MessageBubble key={m.id} message={m} />
+            ),
+          )}
         </div>
       </div>
 
@@ -205,6 +222,7 @@ export function ChatPage() {
           ) : undefined
         }
         onComposerResize={handleComposerResize}
+        inputRef={inputRef}
       />
       <Toast toasts={toasts} />
     </div>

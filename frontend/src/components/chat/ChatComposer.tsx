@@ -31,6 +31,8 @@ interface ChatComposerProps {
    * 与任务卡片无关：卡片开合不会触发。
    */
   onComposerResize?: () => void;
+  /** 外部持有的 textarea ref（如欢迎卡片填入问题后聚焦） */
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
 }
 
 /**
@@ -56,8 +58,10 @@ export function ChatComposer({
   containerRef,
   statusSlot,
   onComposerResize,
+  inputRef: externalInputRef,
 }: ChatComposerProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const ownInputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = externalInputRef ?? ownInputRef;
   /** 卡片自身：测量 footer 等固定开销 */
   const composerRef = useRef<HTMLDivElement>(null);
 
@@ -78,7 +82,7 @@ export function ChatComposer({
     const maxH = Math.max(80, Math.round(page.clientHeight * 0.5) - chrome);
     ta.style.maxHeight = `${maxH}px`;
     ta.style.height = `${Math.min(ta.scrollHeight, maxH)}px`;
-  }, [containerRef]);
+  }, [containerRef, inputRef]);
 
   // 内容变化（输入/发送清空）时重算高度
   useEffect(() => {

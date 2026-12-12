@@ -839,3 +839,276 @@ details.progress[open] summary::before {
     animation: none;
   }
 }
+
+/* ---- 开场欢迎卡片 ---- */
+.welcome-title {
+  margin: 2px 0 6px;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.welcome-intro {
+  margin: 0 0 14px;
+  color: var(--text-2);
+}
+
+.welcome-intro b,
+.welcome-guide b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.welcome-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.welcome-feature {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: 12px;
+  box-shadow: var(--shadow-card);
+  animation: welcome-in 0.45s ease-out both;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.welcome-feature:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+}
+
+.welcome-feature-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.welcome-feature-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-feature-icon .icon {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.welcome-feature p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+/* 迷你 UI 示意 */
+.welcome-preview {
+  margin-top: 10px;
+  height: 74px;
+  padding: 9px;
+  border-radius: var(--r-md);
+  background: var(--surface-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.welcome-preview span {
+  display: block;
+}
+
+.wp-line {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--border-strong);
+}
+
+.wp-bubble {
+  align-self: flex-end;
+  width: 46%;
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.welcome-preview .wp-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.wp-img {
+  width: 34px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: var(--r-xs);
+  background: var(--c-vlm);
+  opacity: 0.55;
+}
+
+.welcome-preview .wp-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.welcome-preview .wp-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.wp-file-ico {
+  width: 10px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.welcome-preview .wp-tag {
+  margin-left: auto;
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: var(--r-pill);
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.welcome-preview .wp-chunks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wp-chunk {
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--accent-border);
+}
+
+.welcome-preview .wp-num {
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.wp-num em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.welcome-preview .wp-bar {
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.welcome-preview .wp-legend {
+  font-size: 9.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.welcome-guide {
+  margin-top: 16px;
+  animation: welcome-in 0.45s ease-out 0.42s both;
+}
+
+.welcome-guide p {
+  margin: 0 0 8px;
+}
+
+.welcome-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.welcome-question {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.welcome-question .icon {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.welcome-question-arrow {
+  transition: transform 0.2s;
+}
+
+.welcome-question:hover {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.welcome-question:hover .welcome-question-arrow {
+  transform: translateX(3px);
+}
+
+.welcome-question:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@keyframes welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .welcome-features {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-feature,
+  .welcome-guide {
+    animation: none;
+  }
+}

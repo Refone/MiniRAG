@@ -16,12 +16,7 @@ import { useTokenUsageStore } from "@/store/tokenUsageStore";
 import { cachedGet, invalidateCache } from "@/lib/cache/requestCache";
 import { openStatusSse } from "@/lib/sse";
 import { getBrowserSessionId } from "@/utils/session";
-import {
-  CACHE_KEY,
-  TTL,
-  WELCOME_HINT,
-  WELCOME_TEXT,
-} from "@/lib/constants";
+import { CACHE_KEY, TTL } from "@/lib/constants";
 import { formatTime, nowTime } from "@/utils/time";
 import { parseAnswerAndImages } from "@/utils/markdown";
 import { makeId } from "@/utils/id";
@@ -36,9 +31,9 @@ function welcomeMessage(): ChatMessage {
   return {
     id: "welcome",
     role: "bot",
-    text: WELCOME_TEXT,
+    kind: "welcome",
+    text: "",
     time: "",
-    hint: WELCOME_HINT,
     typing: false,
     streaming: false,
     error: null,
