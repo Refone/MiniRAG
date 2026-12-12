@@ -20,6 +20,7 @@ dependencies = [
     "dashscope>=2.0.3",  # 2.x 懒加载 Assistants，避免 import 时弃用告警
     "fastapi>=0.141.1",
     "httpx2>=2.13.0",
+    "httpx[socks]>=0.28.1",
     "langchain>=1.4.2",
     "langchain-core>=1.6.4",
     "langchain-deepseek>=1.1.1",
