@@ -951,8 +951,7 @@ details.progress[open] summary::before {
   color: var(--text-2);
 }
 
-.wp-task-head,
-.wp-fork {
+.wp-task-head {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -986,23 +985,37 @@ details.progress[open] summary::before {
   height: 5px;
 }
 
-.wp-fork {
-  color: var(--text-2);
+.wp-steps {
+  display: grid;
+  gap: 5px;
+  padding-left: 2px;
+}
+
+.wp-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
 }
 
-.wp-fork strong {
+.wp-step > .status-icon {
+  flex: 0 0 auto;
+}
+
+.wp-step.is-done > .status-icon {
+  color: var(--success);
+}
+
+.wp-step.is-running {
   color: var(--text);
-  font-weight: 600;
 }
 
-.wp-fork-count {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
-
-.welcome-preview .fork-meter {
-  margin-top: 0;
+.wp-step.is-running > .status-icon {
+  color: var(--warning);
 }
 
 .welcome-preview .wp-num {

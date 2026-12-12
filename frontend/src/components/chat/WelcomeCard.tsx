@@ -3,11 +3,11 @@ import {
   BookIcon,
   ChatIcon,
   FileIcon,
-  ForkIcon,
   GaugeIcon,
   QuoteIcon,
   SparkIcon,
 } from "@/components/icons/AppIcons";
+import { StatusIcon } from "@/components/icons/StatusIcon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { WELCOME_QUESTIONS } from "@/lib/constants";
 
@@ -50,23 +50,18 @@ const DocsPreview = (
   <>
     <span className="wp-task-head">
       <FileIcon />
-      <span className="wp-task-name">QC Ultra 手册.zip</span>
+      <span className="wp-task-name">QC Ultra 手册.pdf</span>
       <StatusBadge label="处理中" className="status-processing" />
     </span>
-    <span className="wp-fork">
-      <span className="fork-mark">
-        <ForkIcon />
+    <span className="wp-steps">
+      <span className="wp-step is-done">
+        <StatusIcon kind="done" size={12} />
+        PDF 转 Markdown
       </span>
-      <span>
-        已分叉 <strong>4</strong> 个 md 任务
+      <span className="wp-step is-running">
+        <StatusIcon kind="loading" size={12} />
+        Markdown 图片识别 · 12 / 38
       </span>
-      <span className="wp-fork-count">2 / 4 完成</span>
-    </span>
-    <span className="fork-meter">
-      <span className="is-completed" />
-      <span className="is-completed" />
-      <span className="is-processing" />
-      <span />
     </span>
   </>
 );
@@ -140,7 +135,7 @@ export function WelcomeCard({
                 type="button"
                 className="welcome-question"
                 onClick={() => onPickQuestion(q)}
-                title="点击填入输入框"
+                title="点击直接提问"
               >
                 <QuoteIcon className="welcome-quote is-open" />
                 <span>{q}</span>
