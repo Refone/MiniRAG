@@ -1060,6 +1060,28 @@ details.progress[open] summary::before {
   margin: 0 0 8px;
 }
 
+.welcome-repo {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.welcome-repo a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--accent-border);
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.welcome-repo a:hover {
+  color: var(--accent-hover);
+  border-bottom-color: currentColor;
+}
+
+.welcome-repo a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .welcome-questions {
   display: flex;
   flex-wrap: wrap;

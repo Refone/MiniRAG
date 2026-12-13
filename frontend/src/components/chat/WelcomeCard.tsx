@@ -124,6 +124,25 @@ export function WelcomeCard({
         </div>
 
         <div className="welcome-guide">
+          <p className="welcome-repo">
+            项目开源地址：
+            <a
+              href="https://github.com/Refone/MiniRAG"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+            ；如需夹具文档，可访问{" "}
+            <a
+              href="https://github.com/Refone/MiniRAG/releases/tag/test-fixtures"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Release 发布文件
+            </a>
+            。
+          </p>
           <p>
             系统已录入<b>《Bose QC Ultra 降噪耳机使用手册》</b>
             ，不妨先问问我擅长的问题～
